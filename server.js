@@ -204,9 +204,8 @@ app.post('/chat', async (req, res) => {
       const msg = response.choices?.[0]?.message;
       if (!msg) { send({ type: 'error', message: 'No response from Groq' }); break; }
 
-      history.push(msg);
-
       if (msg.tool_calls?.length) {
+        history.push(msg);
         for (const call of msg.tool_calls) {
           const { name, arguments: argsStr } = call.function;
           const args = typeof argsStr === 'string' ? JSON.parse(argsStr) : argsStr;
@@ -219,31 +218,12 @@ app.post('/chat', async (req, res) => {
           history.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
         }
       } else {
-        // Stream the final answer
+        // Final answer — send content directly as tokens
         send({ type: 'stream_start' });
-
-        const streamRes = await groqRequest(history, true);
-        await new Promise((resolve) => {
-          let buffer = '';
-          streamRes.on('data', (chunk) => {
-            buffer += chunk.toString();
-            const lines = buffer.split('\n');
-            buffer = lines.pop();
-            for (const line of lines) {
-              if (!line.startsWith('data: ')) continue;
-              const raw = line.slice(6).trim();
-              if (raw === '[DONE]') { resolve(); return; }
-              try {
-                const j = JSON.parse(raw);
-                const token = j.choices?.[0]?.delta?.content;
-                if (token) send({ type: 'token', token });
-              } catch {}
-            }
-          });
-          streamRes.on('end', resolve);
-          streamRes.on('error', resolve);
-        });
-
+        const content = msg.content || '';
+        for (const word of content.split(' ')) {
+          send({ type: 'token', token: word + ' ' });
+        }
         send({ type: 'done' });
         return res.end();
       }
