@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>J.A.R.V.I.S.</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --cyan:#00d4ff;--cyan2:#00a8cc;--blue:#1a6fff;--blue2:#0d3a8c;
+  --red:#ff3a3a;--green:#00ff88;--dim:#0a1628;--bg:#040d1a;
+  --panel:rgba(0,20,50,0.7);--border:rgba(0,212,255,0.2);
+}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:'Courier New',monospace;
+  background:var(--bg);
+  color:var(--cyan);
+  display:flex;flex-direction:column;
+}
+
+/* ── CANVAS BG ── */
+#bg-canvas{position:fixed;inset:0;z-index:0;opacity:0.35}
+
+/* ── HEADER ── */
+header{
+  position:relative;z-index:10;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:10px 24px;
+  border-bottom:1px solid var(--border);
+  background:rgba(4,13,26,0.9);
+  backdrop-filter:blur(10px);
+  flex-shrink:0;
+}
+.logo{
+  display:flex;align-items:center;gap:14px;
+}
+.logo-arc{
+  width:44px;height:44px;position:relative;flex-shrink:0;
+}
+.logo-arc svg{animation:spin 8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.logo-text{
+  font-size:22px;font-weight:700;letter-spacing:6px;
+  text-transform:uppercase;
+  text-shadow:0 0 20px var(--cyan),0 0 40px var(--cyan2);
+}
+.logo-sub{font-size:9px;letter-spacing:3px;opacity:0.5;margin-top:2px;text-transform:uppercase}
+
+.header-stats{display:flex;gap:20px;align-items:center}
+.stat{text-align:right}
+.stat-val{font-size:14px;font-weight:700;color:var(--cyan);text-shadow:0 0 8px var(--cyan)}
+.stat-label{font-size:9px;letter-spacing:2px;opacity:0.4;text-transform:uppercase}
+.status-indicator{
+  width:10px;height:10px;border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 8px var(--green),0 0 16px var(--green);
+  animation:pulse-green 2s infinite;
+}
+@keyframes pulse-green{0%,100%{opacity:1}50%{opacity:0.4}}
+.status-indicator.thinking{background:var(--cyan);box-shadow:0 0 8px var(--cyan);animation:pulse-cyan 0.6s infinite}
+@keyframes pulse-cyan{0%,100%{opacity:1}50%{opacity:0.3}}
+
+/* ── MAIN ── */
+main{
+  position:relative;z-index:10;
+  flex:1;display:flex;flex-direction:column;
+  overflow:hidden;padding:0 20px;
+}
+
+/* ── MESSAGES ── */
+#messages{
+  flex:1;overflow-y:auto;padding:16px 0;
+  display:flex;flex-direction:column;gap:14px;
+  scrollbar-width:thin;scrollbar-color:var(--blue2) transparent;
+}
+#messages::-webkit-scrollbar{width:4px}
+#messages::-webkit-scrollbar-thumb{background:var(--blue2);border-radius:2px}
+
+.msg{display:flex;flex-direction:column;gap:6px;max-width:820px}
+.msg.user{align-self:flex-end;align-items:flex-end}
+.msg.assistant{align-self:flex-start;align-items:flex-start}
+
+.msg-label{
+  font-size:9px;letter-spacing:2px;text-transform:uppercase;
+  opacity:0.45;padding:0 6px;
+}
+
+.msg-bubble{
+  padding:12px 18px;
+  font-size:14px;line-height:1.7;
+  word-break:break-word;
+  position:relative;
+}
+.msg.user .msg-bubble{
+  background:rgba(26,111,255,0.15);
+  border:1px solid rgba(26,111,255,0.4);
+  border-radius:12px 12px 4px 12px;
+  color:#a8c8ff;
+}
+.msg.assistant .msg-bubble{
+  background:rgba(0,212,255,0.05);
+  border:1px solid var(--border);
+  border-radius:4px 12px 12px 12px;
+  border-left:2px solid var(--cyan);
+  color:#d0f0ff;
+}
+
+/* scan-line animation on new assistant messages */
+.msg.assistant.new .msg-bubble::before{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(to bottom,transparent 40%,rgba(0,212,255,0.04) 50%,transparent 60%);
+  background-size:100% 4px;
+  animation:scanline 1s steps(1) 3;
+  pointer-events:none;border-radius:inherit;
+}
+@keyframes scanline{to{background-position:0 100%}}
+
+/* ── TOOL CARDS ── */
+.tool-card{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:8px 14px;
+  background:rgba(0,50,80,0.4);
+  border:1px solid rgba(0,212,255,0.15);
+  border-radius:8px;
+  font-size:12px;max-width:560px;
+}
+.tool-icon{font-size:16px;flex-shrink:0;margin-top:1px}
+.tool-name{color:var(--cyan);font-weight:700;letter-spacing:1px;text-transform:uppercase;font-size:10px}
+.tool-args{color:#6a9ab0;font-size:11px;margin-top:2px;font-style:italic}
+.tool-result{color:#7fc;font-size:11px;margin-top:4px;max-height:80px;overflow:hidden;text-overflow:ellipsis}
+.tool-card.calling .tool-icon{animation:spin-fast 0.6s linear infinite;display:inline-block}
+@keyframes spin-fast{to{transform:rotate(360deg)}}
+
+/* ── THINKING ── */
+.thinking-row{
+  display:flex;align-items:center;gap:8px;
+  font-size:11px;color:#4a7a9a;letter-spacing:1px;
+  padding:6px 0;
+}
+.thinking-dots span{
+  display:inline-block;width:5px;height:5px;border-radius:50%;
+  background:var(--cyan);margin:0 2px;
+  animation:dot-bounce 1s infinite;
+}
+.thinking-dots span:nth-child(2){animation-delay:.2s}
+.thinking-dots span:nth-child(3){animation-delay:.4s}
+@keyframes dot-bounce{0%,100%{transform:translateY(0);opacity:.3}50%{transform:translateY(-5px);opacity:1}}
+
+/* ── CURSOR ── */
+.cursor{
+  display:inline-block;width:2px;height:14px;
+  background:var(--cyan);vertical-align:middle;
+  animation:blink .7s infinite;margin-left:2px;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+/* ── EMPTY STATE ── */
+#empty{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;
+  opacity:0.25;pointer-events:none;text-align:center;
+}
+.arc-container{position:relative;width:120px;height:120px;margin-bottom:8px}
+.arc-container svg{position:absolute;inset:0}
+#empty h2{font-size:28px;letter-spacing:8px;font-weight:700}
+#empty p{font-size:11px;letter-spacing:3px;text-transform:uppercase}
+
+/* ── INPUT ── */
+footer{
+  position:relative;z-index:10;
+  padding:12px 0 20px;flex-shrink:0;
+}
+.input-wrapper{
+  display:flex;align-items:flex-end;gap:10px;
+  background:rgba(0,20,50,0.85);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:10px 14px;
+  backdrop-filter:blur(10px);
+  transition:border-color .2s;
+  max-width:860px;margin:0 auto;
+}
+.input-wrapper:focus-within{border-color:rgba(0,212,255,0.5)}
+#input{
+  flex:1;background:none;border:none;outline:none;
+  color:#d0f0ff;font-size:14px;font-family:inherit;
+  resize:none;max-height:120px;line-height:1.5;
+}
+#input::placeholder{color:rgba(0,212,255,0.25)}
+
+.btn-icon{
+  width:38px;height:38px;border-radius:10px;border:none;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  transition:all .15s;font-size:16px;
+}
+#mic-btn{
+  background:rgba(0,212,255,0.1);
+  border:1px solid rgba(0,212,255,0.3);
+  color:var(--cyan);
+}
+#mic-btn:hover{background:rgba(0,212,255,0.2)}
+#mic-btn.active{
+  background:rgba(255,58,58,0.2);
+  border-color:var(--red);color:var(--red);
+  animation:mic-pulse .5s infinite alternate;
+}
+@keyframes mic-pulse{from{box-shadow:0 0 4px var(--red)}to{box-shadow:0 0 16px var(--red)}}
+#send-btn{
+  background:rgba(0,212,255,0.15);
+  border:1px solid rgba(0,212,255,0.4);
+  color:var(--cyan);
+}
+#send-btn:hover{background:rgba(0,212,255,0.3)}
+#send-btn:disabled{opacity:0.3;cursor:not-allowed}
+
+.input-hint{
+  text-align:center;font-size:10px;letter-spacing:1.5px;
+  color:rgba(0,212,255,0.2);margin-top:8px;text-transform:uppercase;
+}
+
+/* code */
+pre{background:#030b18;border:1px solid #0a2040;border-radius:6px;padding:12px;overflow-x:auto;margin:8px 0}
+code{font-family:'Courier New',monospace;font-size:12px;color:#7affb8}
+p code{background:#0a2040;padding:2px 5px;border-radius:3px;color:#7affb8}
+strong{color:#fff}
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<header>
+  <div class="logo">
+    <div class="logo-arc">
+      <svg viewBox="0 0 44 44" fill="none">
+        <circle cx="22" cy="22" r="18" stroke="rgba(0,212,255,0.15)" stroke-width="1.5"/>
+        <path d="M22 4 A18 18 0 0 1 40 22" stroke="#00d4ff" stroke-width="2" stroke-linecap="round"/>
+        <path d="M22 40 A18 18 0 0 1 4 22" stroke="rgba(0,212,255,0.4)" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="22" cy="22" r="4" fill="none" stroke="#00d4ff" stroke-width="1.5"/>
+        <circle cx="22" cy="22" r="2" fill="#00d4ff"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-text">J.A.R.V.I.S.</div>
+      <div class="logo-sub">Just A Rather Very Intelligent System</div>
+    </div>
+  </div>
+  <div class="header-stats">
+    <div class="stat">
+      <div class="stat-val" id="clock">--:--:--</div>
+      <div class="stat-label">System Time</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val">LLaMA 3.3 · 70B</div>
+      <div class="stat-label">Neural Core</div>
+    </div>
+    <div>
+      <div class="status-indicator" id="status-dot"></div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="messages">
+    <div id="empty">
+      <div class="arc-container">
+        <svg viewBox="0 0 120 120" fill="none">
+          <circle cx="60" cy="60" r="50" stroke="rgba(0,212,255,0.1)" stroke-width="1"/>
+          <circle cx="60" cy="60" r="40" stroke="rgba(0,212,255,0.15)" stroke-width="1"/>
+          <path d="M60 10 A50 50 0 0 1 110 60" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" style="animation:spin 4s linear infinite;transform-origin:60px 60px"/>
+          <path d="M60 110 A50 50 0 0 1 10 60" stroke="rgba(0,212,255,0.3)" stroke-width="1.5" stroke-linecap="round" style="animation:spin 6s linear infinite reverse;transform-origin:60px 60px"/>
+          <circle cx="60" cy="60" r="12" fill="none" stroke="#00d4ff" stroke-width="1.5"/>
+          <circle cx="60" cy="60" r="5" fill="#00d4ff"/>
+        </svg>
+      </div>
+      <h2>JARVIS</h2>
+      <p>Online &amp; Ready · How can I assist you, sir?</p>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="input-wrapper">
+    <button class="btn-icon" id="mic-btn" title="Voice input">🎙️</button>
+    <textarea id="input" placeholder="Good evening, sir. What do you need?" rows="1"></textarea>
+    <button class="btn-icon" id="send-btn" title="Send">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+      </svg>
+    </button>
+  </div>
+  <div class="input-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line &nbsp;·&nbsp; 🎙️ for voice</div>
+</footer>
+
+<script>
+// ── CLOCK ────────────────────────────────────────────────────────────────────
+const clockEl = document.getElementById('clock');
+setInterval(() => {
+  clockEl.textContent = new Date().toLocaleTimeString('en-US', { hour12: false });
+}, 1000);
+
+// ── CANVAS HUD BACKGROUND ─────────────────────────────────────────────────────
+const canvas = document.getElementById('bg-canvas');
+const ctx = canvas.getContext('2d');
+let W, H, particles = [];
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Hexagonal grid dots
+function drawHex() {
+  ctx.clearRect(0, 0, W, H);
+  const size = 40, rows = Math.ceil(H / size) + 1, cols = Math.ceil(W / size) + 1;
+  ctx.fillStyle = 'rgba(0,212,255,0.3)';
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = c * size + (r % 2 === 0 ? 0 : size / 2);
+      const y = r * size * 0.866;
+      ctx.beginPath();
+      ctx.arc(x, y, 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Diagonal lines
+  ctx.strokeStyle = 'rgba(0,212,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let x = -H; x < W + H; x += 80) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + H, H); ctx.stroke();
+  }
+}
+drawHex();
+
+// ── CHAT STATE ────────────────────────────────────────────────────────────────
+let history = [];
+let generating = false;
+const messagesEl = document.getElementById('messages');
+const inputEl = document.getElementById('input');
+const sendBtn = document.getElementById('send-btn');
+const statusDot = document.getElementById('status-dot');
+const empty = document.getElementById('empty');
+
+inputEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+inputEl.addEventListener('input', () => {
+  inputEl.style.height = 'auto';
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 120) + 'px';
+});
+document.getElementById('send-btn').addEventListener('click', sendMessage);
+
+function setThinking(on) {
+  sendBtn.disabled = on;
+  statusDot.className = 'status-indicator' + (on ? ' thinking' : '');
+}
+
+function scrollBottom() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+function addUserMsg(text) {
+  empty.style.display = 'none';
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="msg-label">You</div><div class="msg-bubble">${esc(text)}</div>`;
+  messagesEl.appendChild(div);
+  scrollBottom();
+}
+
+function createAssistantMsg() {
+  empty.style.display = 'none';
+  const wrap = document.createElement('div');
+  wrap.className = 'msg assistant new';
+  const label = document.createElement('div');
+  label.className = 'msg-label';
+  label.textContent = 'J.A.R.V.I.S.';
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  bubble.appendChild(cursor);
+  wrap.appendChild(label);
+  wrap.appendChild(bubble);
+  messagesEl.appendChild(wrap);
+  setTimeout(() => wrap.classList.remove('new'), 1500);
+  scrollBottom();
+  return { bubble, cursor };
+}
+
+function addToolCard(name, args, result) {
+  const icons = {
+    search_web:'🔍', get_weather:'🌤️', get_current_time:'🕐',
+    get_system_info:'💻', open_application:'📂', run_shell:'⚙️', calculate:'🧮'
+  };
+  const card = document.createElement('div');
+  card.className = 'tool-card';
+  const argsStr = args ? Object.entries(args).map(([k,v]) => `${k}: ${v}`).join(', ') : '';
+  const resultStr = result ? JSON.stringify(result).slice(0, 200) : '';
+  card.innerHTML = `
+    <div class="tool-icon">${icons[name] || '⚡'}</div>
+    <div>
+      <div class="tool-name">${name.replace(/_/g,' ')}</div>
+      ${argsStr ? `<div class="tool-args">${esc(argsStr)}</div>` : ''}
+      ${resultStr ? `<div class="tool-result">${esc(resultStr)}</div>` : ''}
+    </div>`;
+  messagesEl.appendChild(card);
+  scrollBottom();
+}
+
+function addThinkingRow() {
+  const row = document.createElement('div');
+  row.className = 'thinking-row';
+  row.id = 'thinking-row';
+  row.innerHTML = `<span style="opacity:.4;letter-spacing:2px;font-size:10px">PROCESSING</span>
+    <div class="thinking-dots"><span></span><span></span><span></span></div>`;
+  messagesEl.appendChild(row);
+  scrollBottom();
+  return row;
+}
+function removeThinking() { document.getElementById('thinking-row')?.remove(); }
+
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text || generating) return;
+  generating = true;
+  setThinking(true);
+
+  history.push({ role: 'user', content: text });
+  addUserMsg(text);
+  inputEl.value = '';
+  inputEl.style.height = 'auto';
+
+  const thinkRow = addThinkingRow();
+  const { bubble, cursor } = createAssistantMsg();
+  bubble.innerHTML = '';
+  bubble.appendChild(cursor);
+
+  let fullText = '';
+
+  try {
+    const res = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: history.slice(0, -1) })
+    });
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const lines = decoder.decode(value).split('\n').filter(l => l.startsWith('data: '));
+      for (const line of lines) {
+        let data;
+        try { data = JSON.parse(line.slice(6)); } catch { continue; }
+
+        if (data.type === 'tool_call') {
+          removeThinking();
+          addToolCard(data.name, data.args, null);
+          addThinkingRow();
+        }
+        if (data.type === 'tool_result') {
+          removeThinking();
+          // Update last tool card with result
+          const cards = document.querySelectorAll('.tool-card');
+          if (cards.length) {
+            const last = cards[cards.length - 1];
+            const existing = last.querySelector('.tool-result');
+            const resultStr = JSON.stringify(data.result).slice(0, 200);
+            if (existing) existing.textContent = resultStr;
+            else {
+              const d = document.createElement('div');
+              d.className = 'tool-result';
+              d.textContent = resultStr;
+              last.querySelector('div:last-child').appendChild(d);
+            }
+          }
+          addThinkingRow();
+        }
+        if (data.type === 'stream_start') {
+          removeThinking();
+          bubble.innerHTML = '';
+          bubble.appendChild(cursor);
+        }
+        if (data.type === 'token') {
+          fullText += data.token;
+          bubble.innerHTML = renderMd(fullText);
+          bubble.appendChild(cursor);
+          scrollBottom();
+        }
+        if (data.type === 'done') {
+          bubble.removeChild(cursor);
+          history.push({ role: 'assistant', content: fullText });
+          speak(fullText);
+        }
+        if (data.type === 'error') {
+          removeThinking();
+          bubble.textContent = 'Error: ' + data.message;
+          bubble.removeChild?.(cursor);
+        }
+      }
+    }
+  } catch (e) {
+    removeThinking();
+    bubble.textContent = 'Connection error: ' + e.message;
+  }
+
+  generating = false;
+  setThinking(false);
+  inputEl.focus();
+  scrollBottom();
+}
+
+// ── SPEAK (browser TTS) ───────────────────────────────────────────────────────
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const clean = text.replace(/[#*`_\[\]()]/g, '').slice(0, 500);
+  const utt = new SpeechSynthesisUtterance(clean);
+  // Pick best British/male voice available
+  const voices = window.speechSynthesis.getVoices();
+  const preferred = voices.find(v => v.name.includes('Daniel'))
+    || voices.find(v => v.lang === 'en-GB' && !v.name.includes('Female'))
+    || voices.find(v => v.lang.startsWith('en'));
+  if (preferred) utt.voice = preferred;
+  utt.rate = 1.0;
+  utt.pitch = 0.95;
+  window.speechSynthesis.speak(utt);
+}
+// Pre-load voices
+window.speechSynthesis?.getVoices();
+
+// ── VOICE INPUT ───────────────────────────────────────────────────────────────
+const micBtn = document.getElementById('mic-btn');
+let recognition = null;
+
+if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SR();
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+
+  recognition.onresult = (e) => {
+    const transcript = Array.from(e.results).map(r => r[0].transcript).join('');
+    inputEl.value = transcript;
+    if (e.results[e.results.length - 1].isFinal) {
+      micBtn.classList.remove('active');
+      sendMessage();
+    }
+  };
+  recognition.onend = () => micBtn.classList.remove('active');
+  recognition.onerror = () => micBtn.classList.remove('active');
+
+  micBtn.addEventListener('click', () => {
+    if (micBtn.classList.contains('active')) {
+      recognition.stop();
+    } else {
+      micBtn.classList.add('active');
+      recognition.start();
+    }
+  });
+} else {
+  micBtn.title = 'Voice not supported in this browser';
+  micBtn.style.opacity = '0.3';
+}
+
+// ── MARKDOWN ──────────────────────────────────────────────────────────────────
+function renderMd(t) {
+  return t
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/```[\w]*\n([\s\S]*?)```/g,'<pre><code>$1</code></pre>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/^### (.+)$/gm,'<div style="font-size:13px;color:#7af;margin:10px 0 4px;letter-spacing:1px;text-transform:uppercase">$1</div>')
+    .replace(/^## (.+)$/gm,'<div style="font-size:15px;color:#adf;margin:12px 0 6px;font-weight:700">$1</div>')
+    .replace(/^# (.+)$/gm,'<div style="font-size:17px;color:#fff;margin:14px 0 8px;font-weight:700">$1</div>')
+    .replace(/^[\-\*] (.+)$/gm,'<div style="padding:2px 0 2px 14px;border-left:2px solid rgba(0,212,255,0.3)">$1</div>')
+    .replace(/\n\n/g,'<br><br>')
+    .replace(/\n/g,'<br>');
+}
+function esc(t) {
+  return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
